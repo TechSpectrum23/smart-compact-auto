@@ -1,0 +1,66 @@
+name: Beta Release Build
+
+on:
+  push:
+    tags:
+      - "v*-beta"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional version label for manual artifact build"
+        required: false
+        default: "v0.1.0-beta"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore SmartCompactAuto.Tests/SmartCompactAuto.Tests.csproj
+
+      - name: Run unit tests
+        run: dotnet run --project SmartCompactAuto.Tests/SmartCompactAuto.Tests.csproj -c Release --no-restore
+
+      - name: Publish Release binary
+        run: dotnet publish SmartCompactAuto/SmartCompactAuto.csproj -c Release -o dist --no-restore
+
+      - name: Package beta archive and SHA256
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $zipName = "SmartCompactAuto-$tag-win-x64.zip"
+          Compress-Archive -Path "dist\*" -DestinationPath $zipName -Force
+          $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash
+          "$hash  $zipName" | Out-File -FilePath "$zipName.sha256" -Encoding ascii
+          "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: |
+            ${{ env.ZIP_NAME }}
+            ${{ env.ZIP_NAME }}.sha256
+
+      - name: Attach assets to draft beta release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            ${{ env.ZIP_NAME }}
+            ${{ env.ZIP_NAME }}.sha256
