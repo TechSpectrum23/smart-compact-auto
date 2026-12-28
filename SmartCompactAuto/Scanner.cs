@@ -256,13 +256,12 @@ public static class Scanner
         long onDiskTotal = 0;
         int totalFiles = 0;
         var compressibleFiles = new List<string>();
+        var sampleCandidates = new List<(string Path, long Size)>();
         long compressibleOnDisk = 0;
         long heuristicAfterSum = 0;
         int skippedCount = 0;
         var excludedExts = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         double ageSumDays = 0.0;
-        int entropyChecks = 0;
-        const int maxEntropyChecks = 25;
         DateTime nowUtc = DateTime.UtcNow;
 
         foreach (var fi in EnumerateFilesSafe(normPath, ct))
@@ -302,25 +301,17 @@ public static class Scanner
                 continue;
             }
 
-            bool doEntropy = useEntropy && entropyChecks < maxEntropyChecks;
-            if (doEntropy && fsize >= 262144)
-            {
-                string extHint = fi.Extension;
-                if (extHint is ".pak" or ".vpk" or ".bundle" or ".unity3d" or ".assets" or ".tar" or ".bak" ||
-                    !excludedExts.Contains(extHint))
-                {
-                    entropyChecks++;
-                }
-            }
-
+            // Defer entropy sampling so we can sample the LARGEST files first (much more accurate)
             var (ok, _, estRatio) = SafetyEngine.ShouldCompressFile(
-                fi.FullName, fsize, poorExts, doEntropy, skipPathCheck: true);
+                fi.FullName, fsize, poorExts, useEntropySampling: false, skipPathCheck: true);
 
             if (ok)
             {
                 compressibleFiles.Add(fi.FullName);
                 compressibleOnDisk += onDisk;
                 heuristicAfterSum += (long)(onDisk * estRatio);
+                if (useEntropy && onDisk >= 65536)
+                    sampleCandidates.Add((fi.FullName, onDisk));
             }
             else
             {
@@ -331,6 +322,26 @@ public static class Scanner
         }
 
         if (totalFiles == 0) return null;
+
+        // Byte-weighted Shannon entropy sample across up to 28 of the largest compressible files
+        double weightedEntropy = 0.0;
+        if (useEntropy && sampleCandidates.Count > 0)
+        {
+            long weightSum = 0;
+            double entropySum = 0.0;
+            foreach (var (sPath, sSize) in sampleCandidates.OrderByDescending(x => x.Size).Take(28))
+            {
+                if (ct.IsCancellationRequested) return null;
+                double ent = SafetyEngine.EstimateFileEntropy(sPath, sSize);
+                if (ent >= 0.0 && ent <= 8.0)
+                {
+                    entropySum += ent * sSize;
+                    weightSum += sSize;
+                }
+            }
+            if (weightSum > 0)
+                weightedEntropy = entropySum / weightSum;
+        }
 
         double avgAge = ageSumDays / Math.Max(1, totalFiles);
 
@@ -366,10 +377,18 @@ public static class Scanner
 
         var (recAlgo, _) = SafetyEngine.PickBestAlgorithm(category, profile, onlineMatch, avgAge);
         string decisionSource = onlineMatch != null
-            ? $"Online DB (Conf {onlineMatch.Confidence})"
+            ? $"CompactGUI DB (Conf {onlineMatch.Confidence})"
             : webIntel != null
                 ? $"{webIntel.Source} + Entropy"
-                : "File Rules + Entropy";
+                : weightedEntropy > 0
+                    ? $"Entropy ({weightedEntropy:0.0} b/B)"
+                    : "Extension Rules";
+
+        string estConf = onlineMatch != null
+            ? (onlineMatch.Confidence >= 2 ? "High (CompactGUI DB)" : "Medium (CompactGUI DB)")
+            : weightedEntropy > 0
+                ? "Medium (Size-weighted entropy)"
+                : "Low (Extension heuristic)";
 
         var target = new ScanTarget
         {
@@ -390,7 +409,9 @@ public static class Scanner
             ExcludedExtensions = excludedExts.ToList(),
             OnlineMatch = onlineMatch,
             CompressibleOnDiskBytes = compressibleOnDisk,
-            BaseHeuristicAfterBytes = heuristicAfterSum
+            BaseHeuristicAfterBytes = heuristicAfterSum,
+            SampledEntropy = weightedEntropy,
+            EstimateConfidence = estConf
         };
         target.RecalculateEstimate(recAlgo);
         target.Enabled = safety == SafetyLevel.SAFE &&
