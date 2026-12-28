@@ -1,0 +1,304 @@
+<Window x:Class="SmartCompactAuto.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SmartCompact Auto v2.0 (Native)"
+        Width="1220" Height="790"
+        MinWidth="1000" MinHeight="650"
+        Background="#0B1120"
+        Foreground="#F8FAFC"
+        WindowStartupLocation="CenterScreen">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- 1. Header Bar -->
+        <Border Grid.Row="0" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="⚡ SmartCompact Auto" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <TextBlock Text="Native Windows NTFS WOF Compressor • XPRESS4K / 8K / 16K / LZX • Online Safety Intelligence"
+                               FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Live CPU Gauge -->
+                    <Border Background="#1E293B" CornerRadius="8" Padding="10,6" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="CpuLabel" Text="CPU: 0%" FontSize="12" FontWeight="SemiBold" Foreground="#4ADE80" Width="64" VerticalAlignment="Center"/>
+                            <ProgressBar x:Name="CpuBar" Width="64" Height="8" Minimum="0" Maximum="100" Value="0"
+                                         Background="#0F172A" Foreground="#4ADE80" BorderThickness="0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Online DB Badge -->
+                    <Border Background="#1E293B" CornerRadius="8" Padding="10,6" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="DbBadgeText" Text="🌐 Online DB: Checking..." FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                    </Border>
+
+                    <!-- Admin Badge / Elevate -->
+                    <Button x:Name="AdminBtn" Style="{StaticResource ModernButton}"
+                            Content="🛡 Elevate (Admin)" Background="#92400E"
+                            Click="AdminBtn_Click" Height="32"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. Action & Profile Bar -->
+        <Border Grid.Row="1" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,0,0,8">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="BtnScanPc" Style="{StaticResource ModernButton}" Content="🔍 Auto-Scan PC" Background="#2563EB" Margin="0,0,6,0" Click="BtnScanPc_Click"/>
+                    <Button x:Name="BtnScanFolder" Style="{StaticResource ModernButton}" Content="📁 Scan Folder..." Margin="0,0,6,0" Click="BtnScanFolder_Click"/>
+                    <Button x:Name="BtnSyncDb" Style="{StaticResource ModernButton}" Content="🌐 Sync Online DB" Margin="0,0,6,0" Click="BtnSyncDb_Click"/>
+                    <Button x:Name="BtnCompress" Style="{StaticResource ModernButton}" Content="⚡ Compress Selected" Background="#15803D" Margin="0,0,6,0" Click="BtnCompress_Click"/>
+                    <Button x:Name="BtnDecompress" Style="{StaticResource ModernButton}" Content="↩ Undo / Decompress" Background="#7C2D12" Margin="0,0,6,0" Click="BtnDecompress_Click"/>
+                    <Button x:Name="BtnPause" Style="{StaticResource ModernButton}" Content="⏸ Pause" Background="#B45309" Margin="0,0,6,0" IsEnabled="False" Click="BtnPause_Click"/>
+                    <Button x:Name="BtnStop" Style="{StaticResource ModernButton}" Content="⏹ Stop" Background="#991B1B" IsEnabled="False" Click="BtnStop_Click"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="ChkWebLookup" Content="Live Web Lookup" IsChecked="True" Foreground="#E2E8F0"
+                              VerticalAlignment="Center" Margin="0,0,12,0" FontSize="12.5"/>
+                    <ComboBox x:Name="ProfileCombo" Width="225" Height="30" SelectedIndex="1"
+                              VerticalContentAlignment="Center" FontSize="12.5"
+                              SelectionChanged="ProfileCombo_SelectionChanged">
+                        <ComboBoxItem Content="Gaming / Fast (XPRESS4K-8K)" Tag="GamingFast"/>
+                        <ComboBoxItem Content="Balanced Auto (XPRESS8K-16K)" Tag="BalancedAuto"/>
+                        <ComboBoxItem Content="Max Space (XPRESS16K-LZX)" Tag="MaxSpace"/>
+                    </ComboBox>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 3. KPI Summary Cards -->
+        <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,8">
+            <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,6,0">
+                <StackPanel>
+                    <TextBlock Text="Targets Scanned" FontSize="11" Foreground="#94A3B8"/>
+                    <TextBlock x:Name="KpiTargets" Text="0 folders" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="3,0,3,0">
+                <StackPanel>
+                    <TextBlock Text="Current On-Disk" FontSize="11" Foreground="#94A3B8"/>
+                    <TextBlock x:Name="KpiOnDisk" Text="0 B" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="3,0,3,0">
+                <StackPanel>
+                    <TextBlock Text="Est. Recoverable Space" FontSize="11" Foreground="#94A3B8"/>
+                    <TextBlock x:Name="KpiRecoverable" Text="0 B" FontSize="18" FontWeight="Bold" Foreground="#4ADE80" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="6,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="Saved This Session" FontSize="11" Foreground="#94A3B8"/>
+                    <TextBlock x:Name="KpiSaved" Text="0 B" FontSize="18" FontWeight="Bold" Foreground="#60A5FA" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <!-- 4. Virtualized DataGrid -->
+        <Border Grid.Row="3" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="6" Margin="0,0,0,8">
+            <Grid>
+                <DataGrid x:Name="TargetsGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserResizeRows="False"
+                          SelectionMode="Single"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#1F2937"
+                          Background="#111827"
+                          RowBackground="#111827"
+                          AlternatingRowBackground="#0F172A"
+                          Foreground="#F8FAFC"
+                          BorderThickness="0"
+                          EnableRowVirtualization="True"
+                          EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          RowHeight="50">
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="Background" Value="#1E293B"/>
+                            <Setter Property="Foreground" Value="#E2E8F0"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="FontSize" Value="12"/>
+                            <Setter Property="Padding" Value="10,8"/>
+                            <Setter Property="BorderBrush" Value="#263248"/>
+                            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
+
+                    <DataGrid.Columns>
+                        <!-- Checkbox -->
+                        <DataGridTemplateColumn Header="Use" Width="48">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              IsEnabled="{Binding IsSelectable}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Checked="RowCheckbox_Changed" Unchecked="RowCheckbox_Changed"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Folder / App -->
+                        <DataGridTemplateColumn Header="Folder / Application" Width="2.6*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center" Margin="6,2">
+                                        <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding DisplayName, Mode=OneWay}"/>
+                                            <Run Text="  [" Foreground="#94A3B8"/><Run Text="{Binding Category, Mode=OneWay}" Foreground="#94A3B8"/><Run Text="]" Foreground="#94A3B8"/>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding SubtitleText, Mode=OneWay}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Safety Pill -->
+                        <DataGridTemplateColumn Header="Safety" Width="92">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="6" Padding="8,3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#14532D"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Safety}" Value="CAUTION">
+                                                        <Setter Property="Background" Value="#78350F"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Safety}" Value="UNSAFE">
+                                                        <Setter Property="Background" Value="#7F1D1D"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding SafetyBadgeText, Mode=OneWay}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#4ADE80"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Safety}" Value="CAUTION">
+                                                            <Setter Property="Foreground" Value="#FBBF24"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Safety}" Value="UNSAFE">
+                                                            <Setter Property="Foreground" Value="#F87171"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Source -->
+                        <DataGridTemplateColumn Header="Online / Intelligence Source" Width="1.6*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DecisionSource, Mode=OneWay}" FontSize="11.5" Foreground="#CBD5E1"
+                                               VerticalAlignment="Center" Margin="6,0" TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Algorithm ComboBox (instant binding, zero lag) -->
+                        <DataGridTemplateColumn Header="Algorithm" Width="132">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ComboBox SelectedValue="{Binding SelectedAlgoName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              SelectedValuePath="Content"
+                                              IsEnabled="{Binding IsSelectable}"
+                                              Width="116" Height="28" VerticalAlignment="Center"
+                                              SelectionChanged="RowAlgo_SelectionChanged">
+                                        <ComboBoxItem Content="XPRESS4K"/>
+                                        <ComboBoxItem Content="XPRESS8K"/>
+                                        <ComboBoxItem Content="XPRESS16K"/>
+                                        <ComboBoxItem Content="LZX"/>
+                                    </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Savings -->
+                        <DataGridTemplateColumn Header="Size → Est. After (Savings)" Width="1.9*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding SavingsText, Mode=OneWay}" FontSize="12" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" Margin="6,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#94A3B8"/>
+                                                <Setter Property="FontWeight" Value="Normal"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Enabled}" Value="True">
+                                                        <Setter Property="Foreground" Value="#4ADE80"/>
+                                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <!-- Info -->
+                        <DataGridTemplateColumn Header="" Width="44">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="ℹ" Width="28" Height="26" Background="#1E293B" Foreground="#E2E8F0"
+                                            BorderThickness="0" Cursor="Hand" Click="InfoBtn_Click" Tag="{Binding}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Empty state overlay -->
+                <TextBlock x:Name="EmptyOverlay"
+                           Text="Click 'Auto-Scan PC' to discover safe games, apps, and folders across your NTFS drives.&#x0a;Protected Windows system, anti-cheat, VM, and active database files are automatically excluded."
+                           Foreground="#94A3B8" FontSize="13.5" TextAlignment="Center"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsHitTestVisible="False"/>
+            </Grid>
+        </Border>
+
+        <!-- 5. Progress, ETA, Speed & Activity Log -->
+        <Border Grid.Row="4" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="12,10">
+            <StackPanel>
+                <Grid Margin="0,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="StatusText" Grid.Column="0" Text="Ready." FontSize="12" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="MetricsText" Grid.Column="1" Text="Speed: --  •  Elapsed: --  •  ETA: --" FontSize="12" FontWeight="SemiBold" Foreground="#60A5FA" Margin="12,0,0,0"/>
+                </Grid>
+
+                <ProgressBar x:Name="MainProgressBar" Height="8" Minimum="0" Maximum="100" Value="0"
+                             Background="#1E293B" Foreground="#3B82F6" BorderThickness="0" Margin="0,0,0,8"/>
+
+                <TextBox x:Name="LogBox" Height="105" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                         Background="#0B1120" Foreground="#CBD5E1" BorderBrush="#1F2937" BorderThickness="1"
+                         FontFamily="Consolas" FontSize="11.5" Padding="8" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
