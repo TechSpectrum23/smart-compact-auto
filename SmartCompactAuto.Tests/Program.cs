@@ -123,7 +123,29 @@ try
     Assert(dryRes.Action == "dry_run" && dryRes.FilesSucceeded == 1, "Dry run should succeed");
     Console.WriteLine("  [PASS] Scanner, estimate recalculation & dry-run compression");
 
-    // 5. Win32 helpers & CPU monitor
+    // 5. Offline fallback accuracy checks
+    string emptyCache = Path.Combine(tmpRoot, "empty_cache");
+    Directory.CreateDirectory(emptyCache);
+    var offlineNoCache = new OnlineIntelligence(emptyCache, "http://127.0.0.1:1/unreachable.json");
+    var (okNoCache, msgNoCache) = await offlineNoCache.SyncDatabaseAsync(force: true);
+    Assert(!okNoCache, "Unreachable URL without cache should return ok=false");
+    Assert(offlineNoCache.SourceLabel == "Offline (heuristics)", $"Expected Offline (heuristics), got '{offlineNoCache.SourceLabel}'");
+    Assert(msgNoCache.Contains("entropy heuristics", StringComparison.OrdinalIgnoreCase), $"Unexpected msg: {msgNoCache}");
+
+    var offlineTarget = await Scanner.AnalyzeDirectoryAsync(gameDir, "Custom Folder", offlineNoCache, ScanProfile.BalancedAuto, useWebLookup: false);
+    Assert(offlineTarget != null && offlineTarget.EstimatedSavingsBytes > 0, "Offline scan must still produce positive entropy estimate");
+    Assert(offlineTarget!.EstimateConfidence.Contains("entropy", StringComparison.OrdinalIgnoreCase), $"Expected entropy confidence, got '{offlineTarget.EstimateConfidence}'");
+
+    // Existing valid cache + unreachable URL preserves cache and still matches folders
+    var offlineWithCache = new OnlineIntelligence(cacheDir, "http://127.0.0.1:1/unreachable.json");
+    var (okWithCache, msgWithCache) = await offlineWithCache.SyncDatabaseAsync(force: true);
+    Assert(!okWithCache, "Unreachable URL with cache should return ok=false");
+    Assert(offlineWithCache.SourceLabel == "DB offline (1)", $"Expected DB offline (1), got '{offlineWithCache.SourceLabel}'");
+    Assert(msgWithCache.Contains("cached database", StringComparison.OrdinalIgnoreCase), $"Unexpected msg: {msgWithCache}");
+    Assert(offlineWithCache.LookupFolder("Half-Life") != null, "Cached match must remain usable when offline");
+    Console.WriteLine("  [PASS] Offline fallback (no-cache heuristics & cached-DB preservation)");
+
+    // 6. Win32 helpers & CPU monitor
     var drives = Win32Native.ListNtfsDrives();
     Assert(drives.Count > 0, "Expected at least 1 NTFS drive");
     var cpu = new Win32Native.CpuMonitor();
@@ -139,4 +161,4 @@ finally
     try { Directory.Delete(tmpRoot, recursive: true); } catch { }
 }
 
-Console.WriteLine("ALL 5 NATIVE C# TEST SUITES PASSED!");
+Console.WriteLine("ALL 6 NATIVE C# TEST SUITES PASSED!");
