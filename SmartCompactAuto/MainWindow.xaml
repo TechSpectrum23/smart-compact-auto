@@ -7,8 +7,31 @@
         Background="#080D1A"
         Foreground="#F1F5F9"
         Icon="pack://application:,,,/Assets/app.ico"
-        WindowStartupLocation="CenterScreen">
-    <Grid Margin="14">
+        WindowStartupLocation="CenterScreen"
+        Opacity="0"
+        Loaded="Window_Loaded">
+    <Window.Triggers>
+        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.22">
+                        <DoubleAnimation.EasingFunction>
+                            <CubicEase EasingMode="EaseOut"/>
+                        </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="RootSlide" Storyboard.TargetProperty="Y" From="10" To="0" Duration="0:0:0.26">
+                        <DoubleAnimation.EasingFunction>
+                            <CubicEase EasingMode="EaseOut"/>
+                        </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Window.Triggers>
+    <Grid x:Name="RootGrid" Margin="14">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="RootSlide" Y="0"/>
+        </Grid.RenderTransform>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -308,7 +331,10 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="StatusText" Grid.Column="0" Text="Ready." FontSize="12" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="ActivityDot" Width="8" Height="8" Fill="#00D4FF" Margin="0,0,8,0" Opacity="0.35" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="StatusText" Text="Ready." FontSize="12" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <TextBlock x:Name="MetricsText" Grid.Column="1" Text="Speed: --  ·  Elapsed: --  ·  ETA: --" FontSize="11.5" FontWeight="SemiBold" Foreground="#00D4FF" Margin="12,0,0,0"/>
                 </Grid>
 
