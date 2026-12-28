@@ -1,0 +1,65 @@
+<Window x:Class="SmartCompactAuto.Installer.InstallerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Install Smart Compact Auto"
+        Width="520" Height="370"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#080D1A"
+        Foreground="#F1F5F9"
+        Icon="pack://application:,,,/Assets/app.ico">
+    <Border Margin="16" Background="#0F172A" BorderBrush="#22304A" BorderThickness="1" CornerRadius="10" Padding="20">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
+                <Image Source="pack://application:,,,/Assets/app.ico" Width="48" Height="48" Margin="0,0,14,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Smart Compact Auto" FontSize="19" FontWeight="Bold" Foreground="#F1F5F9"/>
+                    <TextBlock Text="Setup  ·  Version 0.1.0-beta  ·  TechSpectrum23" FontSize="12" Foreground="#00D4FF" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Options -->
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="Install location" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="PathBox" Grid.Column="0" Background="#0B1324" Foreground="#F1F5F9"
+                             BorderBrush="#22304A" BorderThickness="1" Padding="8,6" FontSize="12" Margin="0,0,8,0"/>
+                    <Button x:Name="BrowseBtn" Grid.Column="1" Content="Browse..." Width="82"
+                            Background="#1B2842" Foreground="#F1F5F9" BorderBrush="#2A3B5C" BorderThickness="1"
+                            Cursor="Hand" Click="BrowseBtn_Click"/>
+                </Grid>
+
+                <CheckBox x:Name="ChkDesktop" Content="Create Desktop shortcut" IsChecked="True"
+                          Foreground="#CBD5E1" FontSize="12.5" Margin="0,0,0,8"/>
+                <CheckBox x:Name="ChkLaunch" Content="Launch Smart Compact Auto after install" IsChecked="True"
+                          Foreground="#CBD5E1" FontSize="12.5" Margin="0,0,0,14"/>
+
+                <TextBlock x:Name="StatusText" Text="Installs per-user with Start Menu shortcut and Windows Installed Apps entry."
+                           FontSize="11.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <ProgressBar x:Name="ProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
+                             Background="#1B2842" Foreground="#00D4FF" BorderThickness="0"/>
+            </StackPanel>
+
+            <!-- Actions -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                <Button x:Name="CancelBtn" Content="Close" Width="88" Height="32" Margin="0,0,8,0"
+                        Background="#1B2842" Foreground="#F1F5F9" BorderBrush="#2A3B5C" BorderThickness="1"
+                        Cursor="Hand" Click="CancelBtn_Click"/>
+                <Button x:Name="InstallBtn" Content="Install" Width="110" Height="32"
+                        Background="#00A8CC" Foreground="#04121F" BorderBrush="#00D4FF" BorderThickness="1"
+                        FontWeight="Bold" Cursor="Hand" Click="InstallBtn_Click"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
