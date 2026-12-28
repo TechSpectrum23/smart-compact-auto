@@ -1,0 +1,52 @@
+<Window x:Class="SmartCompactAuto.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="About Smart Compact Auto"
+        Width="480" Height="370"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="#080D1A"
+        Foreground="#F1F5F9"
+        Icon="pack://application:,,,/Assets/app.ico">
+    <Border Margin="16" Background="#0F172A" BorderBrush="#22304A" BorderThickness="1" CornerRadius="10" Padding="20">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,14">
+                <Image Source="pack://application:,,,/Assets/app.ico" Width="52" Height="52" Margin="0,0,14,0"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Smart Compact Auto" FontSize="19" FontWeight="Bold" Foreground="#F1F5F9"/>
+                    <TextBlock x:Name="VersionText" Text="Version 0.1.0-beta  ·  TechSpectrum23" FontSize="12" Foreground="#00D4FF" Margin="0,2,0,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="Native Windows NTFS WOF compression utility built on .NET 10 WPF and Windows compact.exe."
+                           TextWrapping="Wrap" FontSize="12.5" Foreground="#CBD5E1" Margin="0,0,0,12"/>
+
+                <Border Background="#0B1324" BorderBrush="#22304A" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,12">
+                    <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="#94A3B8" LineHeight="18">
+                        <Run Text="Credits: " Foreground="#F1F5F9" FontWeight="SemiBold"/>
+                        <Run Text="Compression benchmarks and extension rules are sourced at runtime from the "/>
+                        <Hyperlink NavigateUri="https://github.com/IridiumIO/CompactGUI" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#00D4FF">IridiumIO/CompactGUI</Hyperlink>
+                        <Run Text=" community database (not bundled in this app)."/>
+                    </TextBlock>
+                </Border>
+
+                <TextBlock FontSize="11.5" Foreground="#94A3B8" LineHeight="20">
+                    <Run Text="License: MIT  ·  Copyright (c) 2026 TechSpectrum23"/><LineBreak/>
+                    <Run Text="YouTube: "/>
+                    <Hyperlink NavigateUri="https://www.youtube.com/@TechSpectrum23" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#00D4FF">@TechSpectrum23</Hyperlink>
+                    <Run Text="   ·   Instagram: "/>
+                    <Hyperlink NavigateUri="https://instagram.com/@techspectrum23_yt" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FF6B35">@techspectrum23_yt</Hyperlink>
+                </TextBlock>
+            </StackPanel>
+
+            <Button Grid.Row="2" Style="{StaticResource CyanButton}" Content="Close" Width="96" HorizontalAlignment="Right" Click="Close_Click"/>
+        </Grid>
+    </Border>
+</Window>
