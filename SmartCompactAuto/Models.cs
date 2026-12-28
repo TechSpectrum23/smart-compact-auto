@@ -50,12 +50,13 @@ public sealed class OnlineMatch
 
 public sealed class ScanTarget : INotifyPropertyChanged
 {
+    // Empirical NTFS WOF scaling relative to XPRESS8K when no exact benchmark exists
     private static readonly Dictionary<CompressionAlgorithm, double> AlgoScale = new()
     {
-        [CompressionAlgorithm.XPRESS4K] = 1.12,
+        [CompressionAlgorithm.XPRESS4K] = 1.09,
         [CompressionAlgorithm.XPRESS8K] = 1.00,
-        [CompressionAlgorithm.XPRESS16K] = 0.90,
-        [CompressionAlgorithm.LZX] = 0.76,
+        [CompressionAlgorithm.XPRESS16K] = 0.92,
+        [CompressionAlgorithm.LZX] = 0.80,
     };
 
     private bool _enabled;
@@ -79,6 +80,8 @@ public sealed class ScanTarget : INotifyPropertyChanged
     public OnlineMatch? OnlineMatch { get; init; }
     public long CompressibleOnDiskBytes { get; set; }
     public long BaseHeuristicAfterBytes { get; set; }
+    public string EstimateConfidence { get; set; } = "Medium";
+    public double SampledEntropy { get; set; }
 
     public bool IsUnsafe => Safety == SafetyLevel.UNSAFE;
     public bool IsSelectable => !IsUnsafe;
@@ -176,7 +179,7 @@ public sealed class ScanTarget : INotifyPropertyChanged
         : (EstimatedSavingsBytes / (double)_onDiskBytes) * 100.0;
 
     public string SubtitleText =>
-        $"{Path}  •  {CompressibleFiles.Count:N0} compressible / {SkippedCount:N0} skipped";
+        $"{Path}  ·  {CompressibleFiles.Count:N0} eligible / {SkippedCount:N0} skipped";
 
     public string SafetyBadgeText => Safety.ToString();
 
@@ -184,16 +187,15 @@ public sealed class ScanTarget : INotifyPropertyChanged
     {
         get
         {
-            if (IsUnsafe) return "Protected (Skipped)";
+            if (IsUnsafe) return "Skipped (protected)";
             if (IsCompressedDone || CompressibleFiles.Count == 0)
             {
                 long savedAlready = Math.Max(0, LogicalBytes - _onDiskBytes);
                 return savedAlready > 0
-                    ? $"{Win32Native.FormatBytes(_onDiskBytes)} on disk (Saved {Win32Native.FormatBytes(savedAlready)})"
-                    : $"{Win32Native.FormatBytes(_onDiskBytes)} (Up to date)";
+                    ? $"{Win32Native.FormatBytes(_onDiskBytes)} on disk ({Win32Native.FormatBytes(savedAlready)} saved)"
+                    : $"{Win32Native.FormatBytes(_onDiskBytes)} (no change needed)";
             }
-            return $"{Win32Native.FormatBytes(_onDiskBytes)} → {Win32Native.FormatBytes(_estimatedAfterBytes)}  " +
-                   $"(-{Win32Native.FormatBytes(EstimatedSavingsBytes)}, {EstimatedSavingsPct:0}%)";
+            return $"{Win32Native.FormatBytes(_onDiskBytes)} -> {Win32Native.FormatBytes(_estimatedAfterBytes)}  (-{Win32Native.FormatBytes(EstimatedSavingsBytes)}, {EstimatedSavingsPct:0}%)";
         }
     }
 
@@ -218,21 +220,39 @@ public sealed class ScanTarget : INotifyPropertyChanged
             }
             else
             {
-                var refEntry = OnlineMatch.Estimates.First();
+                var refEntry = OnlineMatch.Estimates
+                    .OrderByDescending(kv => kv.Value.SampleCount)
+                    .First();
                 double scale = AlgoScale.GetValueOrDefault(algo, 1.0) /
                                AlgoScale.GetValueOrDefault(refEntry.Key, 1.0);
-                double scaledRatio = Math.Clamp(refEntry.Value.Ratio * scale, 0.20, 0.96);
+                double scaledRatio = Math.Clamp(refEntry.Value.Ratio * scale, 0.22, 0.96);
                 estCompAfter = (long)(compBytes * scaledRatio);
             }
+        }
+        else if (SampledEntropy > 0.0)
+        {
+            double ratio = SafetyEngine.EntropyToWofRatio(SampledEntropy, algo);
+            // Account for NTFS 4 KB cluster alignment per compressible file
+            long aligned = (long)(compBytes * ratio);
+            long minClusterBytes = CompressibleFiles.Count * 4096L;
+            estCompAfter = Math.Clamp(Math.Max(aligned, minClusterBytes), (long)(compBytes * 0.20), compBytes);
         }
         else
         {
             long baseAfter = BaseHeuristicAfterBytes > 0 ? BaseHeuristicAfterBytes : (long)(compBytes * 0.65);
             long scaled = (long)(baseAfter * AlgoScale.GetValueOrDefault(algo, 1.0));
-            estCompAfter = Math.Clamp(scaled, (long)(compBytes * 0.20), (long)(compBytes * 0.96));
+            estCompAfter = Math.Clamp(scaled, (long)(compBytes * 0.22), (long)(compBytes * 0.96));
         }
 
-        EstimatedAfterBytes = Math.Min(_onDiskBytes, nonCompBytes + estCompAfter);
+        // Only count whole-cluster savings
+        long roundedAfter = Math.Min(_onDiskBytes, nonCompBytes + RoundUpToCluster(estCompAfter));
+        EstimatedAfterBytes = roundedAfter;
+    }
+
+    private static long RoundUpToCluster(long bytes)
+    {
+        const long cluster = 4096;
+        return bytes <= 0 ? 0 : ((bytes + cluster - 1) / cluster) * cluster;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
