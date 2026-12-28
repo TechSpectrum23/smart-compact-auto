@@ -41,7 +41,7 @@ public sealed class Compressor
         }
         catch
         {
-            // Ignore history write failure
+            // History write is best-effort
         }
     }
 
@@ -82,7 +82,7 @@ public sealed class Compressor
             }
             catch
             {
-                // Ignore missing/locked
+                // Ignore missing or locked files
             }
         }
         return total;
@@ -114,7 +114,7 @@ public sealed class Compressor
             }
             catch
             {
-                // Skip vanished files
+                // File removed between scan and compress
             }
         }
 
@@ -145,7 +145,7 @@ public sealed class Compressor
         long bytesDone = 0;
         var errors = new ConcurrentQueue<string>();
 
-        int maxParallel = batches.Count >= 4 ? 2 : 1;
+        int maxParallel = batches.Count >= 4 ? Math.Min(2, Math.Max(1, Environment.ProcessorCount / 4)) : 1;
         var opts = new ParallelOptions
         {
             MaxDegreeOfParallelism = maxParallel,
@@ -183,6 +183,9 @@ public sealed class Compressor
                     }
                     else
                     {
+                        // Keep worker priority below normal so desktop UI stays responsive
+                        try { proc.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+
                         var outTask = proc.StandardOutput.ReadToEndAsync(token);
                         var errTask = proc.StandardError.ReadToEndAsync(token);
                         await proc.WaitForExitAsync(token).ConfigureAwait(false);
@@ -320,6 +323,7 @@ public sealed class Compressor
             using var proc = Process.Start(psi);
             if (proc != null)
             {
+                try { proc.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
                 string err = await proc.StandardError.ReadToEndAsync(ct).ConfigureAwait(false);
                 _ = await proc.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
                 await proc.WaitForExitAsync(ct).ConfigureAwait(false);
