@@ -3,44 +3,139 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="BgWindow" Color="#0B1120"/>
-        <SolidColorBrush x:Key="BgCard" Color="#111827"/>
-        <SolidColorBrush x:Key="BgSurface" Color="#1E293B"/>
-        <SolidColorBrush x:Key="BorderSubtle" Color="#263248"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#F8FAFC"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#94A3B8"/>
+        <!-- TechSpectrum23 Palette -->
+        <SolidColorBrush x:Key="TsCanvas" Color="#080D1A"/>
+        <SolidColorBrush x:Key="TsCard" Color="#0F172A"/>
+        <SolidColorBrush x:Key="TsSurface" Color="#162036"/>
+        <SolidColorBrush x:Key="TsBorder" Color="#22304A"/>
+        <SolidColorBrush x:Key="TsCyan" Color="#00D4FF"/>
+        <SolidColorBrush x:Key="TsOrange" Color="#FF6B35"/>
+        <SolidColorBrush x:Key="TsText" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="TsMuted" Color="#94A3B8"/>
 
-        <Style TargetType="Button" x:Key="ModernButton">
-            <Setter Property="Foreground" Value="#F8FAFC"/>
-            <Setter Property="Background" Value="#334155"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="12,7"/>
+        <!-- Primary / Secondary Buttons -->
+        <Style TargetType="Button" x:Key="FlatButton">
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Background" Value="#1B2842"/>
+            <Setter Property="BorderBrush" Value="#2A3B5C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="border"
+                        <Border x:Name="bd"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="7"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Opacity" Value="0.88"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Opacity" Value="0.75"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.72"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="border" Property="Opacity" Value="0.42"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.38"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <Style TargetType="Button" x:Key="CyanButton" BasedOn="{StaticResource FlatButton}">
+            <Setter Property="Background" Value="#00A8CC"/>
+            <Setter Property="BorderBrush" Value="#00D4FF"/>
+            <Setter Property="Foreground" Value="#04121F"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+
+        <Style TargetType="Button" x:Key="OrangeButton" BasedOn="{StaticResource FlatButton}">
+            <Setter Property="Background" Value="#2C1814"/>
+            <Setter Property="BorderBrush" Value="#FF6B35"/>
+            <Setter Property="Foreground" Value="#FF9E7A"/>
+        </Style>
+
+        <!-- Clean Dark TextBox -->
+        <Style TargetType="TextBox" x:Key="DarkTextBox">
+            <Setter Property="Background" Value="#0B1324"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="CaretBrush" Value="#00D4FF"/>
+            <Setter Property="BorderBrush" Value="#22304A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- Clean Dark ComboBox -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Style.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" Value="#1E3152"/>
+                    <Setter Property="Foreground" Value="#00D4FF"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#162846"/>
+                    <Setter Property="Foreground" Value="#00D4FF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Background" Value="#131E33"/>
+            <Setter Property="BorderBrush" Value="#2A3B5C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- Subtle Dark ScrollBar -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="#0B1220"/>
+            <Setter Property="Width" Value="9"/>
+            <Setter Property="MinWidth" Value="9"/>
+        </Style>
+
+        <!-- DataGrid clean row styling -->
+        <Style TargetType="DataGridRow">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Style.Triggers>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                    <Setter Property="Background" Value="#0B1221"/>
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#16243E"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1A2C4D"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="#F1F5F9"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
     </Application.Resources>
 </Application>
