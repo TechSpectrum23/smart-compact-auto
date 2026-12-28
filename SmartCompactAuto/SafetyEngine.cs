@@ -80,6 +80,31 @@ public static class SafetyEngine
         ".pak", ".vpk", ".bundle", ".unity3d", ".assets", ".tar", ".bak"
     };
 
+    /// <summary>
+    /// Maps measured Shannon entropy (0..8 b/B) to a calibrated NTFS WOF output ratio.
+    /// </summary>
+    public static double EntropyToWofRatio(double entropy, CompressionAlgorithm algo)
+    {
+        if (entropy >= EntropyIncompressibleThreshold) return 1.0;
+
+        // Baseline normalized ratio at XPRESS8K calibrated against typical Windows WOF results
+        double norm = Math.Clamp(entropy / 8.0, 0.05, 1.0);
+        double x8Ratio = norm < 0.55
+            ? 0.16 + norm * 0.62          // text / source / repetitive shaders
+            : 0.50 + (norm - 0.55) * 1.12; // binaries / textures / dense assets
+
+        double algoFactor = algo switch
+        {
+            CompressionAlgorithm.XPRESS4K => 1.09,
+            CompressionAlgorithm.XPRESS8K => 1.00,
+            CompressionAlgorithm.XPRESS16K => 0.92,
+            CompressionAlgorithm.LZX => 0.80,
+            _ => 1.0
+        };
+
+        return Math.Clamp(x8Ratio * algoFactor, 0.18, 0.98);
+    }
+
     public static (bool IsProtected, string Reason) IsProtectedPath(string path)
     {
         string norm = Path.GetFullPath(path).TrimEnd('\\').ToLowerInvariant();
@@ -89,12 +114,12 @@ public static class SafetyEngine
             return (true, "Drive root is protected; scan subfolders instead.");
 
         if (parts.Length >= 2 && ProtectedExactTopDirs.Contains(parts[1]))
-            return (true, $"Critical Windows/system directory ({parts[1]}).");
+            return (true, $"Critical Windows directory ({parts[1]}).");
 
         foreach (string kw in ProtectedSubpathKeywords)
         {
             if (norm.Contains(kw, StringComparison.Ordinal))
-                return (true, $"Protected system/anti-cheat/VM path ({kw.Trim('\\')}).");
+                return (true, $"Protected system, anti-cheat, or VM path ({kw.Trim('\\')}).");
         }
 
         string baseName = Path.GetFileName(norm);
@@ -115,7 +140,7 @@ public static class SafetyEngine
             using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             byte[] buf = new byte[chunk];
 
-            if (fileSize <= chunk * 3)
+            if (fileSize <= chunk * 4)
             {
                 int read;
                 while ((read = fs.Read(buf, 0, buf.Length)) > 0)
@@ -126,7 +151,14 @@ public static class SafetyEngine
             }
             else
             {
-                long[] offsets = { 0, fileSize / 2, Math.Max(0, fileSize - chunk) };
+                // Sample 4 evenly distributed slices across the file for better accuracy
+                long[] offsets =
+                {
+                    0,
+                    fileSize / 4,
+                    fileSize / 2,
+                    Math.Max(0, fileSize - chunk)
+                };
                 foreach (long off in offsets)
                 {
                     fs.Seek(off, SeekOrigin.Begin);
@@ -182,7 +214,7 @@ public static class SafetyEngine
             return (false, $"Already compressed format ({ext})", 1.0);
 
         if (extraPoorExts != null && extraPoorExts.Contains(ext))
-            return (false, $"Online DB flagged poorly compressible ({ext})", 1.0);
+            return (false, $"Flagged poorly compressible ({ext})", 1.0);
 
         if (CompressibleExtensions.Contains(ext))
         {
@@ -190,13 +222,12 @@ public static class SafetyEngine
             {
                 double ent = EstimateFileEntropy(filePath, fileSize);
                 if (ent >= EntropyIncompressibleThreshold)
-                    return (false, $"High entropy ({ent:0.00} b/B; encrypted/compressed)", 1.0);
-                double ratio = Math.Clamp(0.28 + (ent / 8.0) * 0.65, 0.35, 0.88);
-                return (true, $"Compressible asset ({ext}, entropy {ent:0.00})", ratio);
+                    return (false, $"High entropy ({ent:0.00} b/B)", 1.0);
+                return (true, $"Asset ({ext}, {ent:0.00} b/B)", EntropyToWofRatio(ent, CompressionAlgorithm.XPRESS8K));
             }
             return HighGainTextExts.Contains(ext)
-                ? (true, $"Highly compressible ({ext})", 0.42)
-                : (true, $"Compressible binary/asset ({ext})", 0.65);
+                ? (true, $"Text/uncompressed ({ext})", 0.44)
+                : (true, $"Binary/asset ({ext})", 0.64);
         }
 
         if (useEntropySampling && fileSize >= 256 * 1024)
@@ -204,11 +235,10 @@ public static class SafetyEngine
             double ent = EstimateFileEntropy(filePath, fileSize);
             if (ent >= EntropyIncompressibleThreshold)
                 return (false, $"High entropy ({ent:0.00} b/B)", 1.0);
-            double ratio = Math.Clamp(0.30 + (ent / 8.0) * 0.65, 0.38, 0.88);
-            return (true, $"Entropy-verified ({ent:0.00} b/B)", ratio);
+            return (true, $"Entropy-checked ({ent:0.00} b/B)", EntropyToWofRatio(ent, CompressionAlgorithm.XPRESS8K));
         }
 
-        return (true, "Standard file heuristic", 0.72);
+        return (true, "Default heuristic", 0.72);
     }
 
     public static (CompressionAlgorithm Algo, double Ratio) PickBestAlgorithm(
@@ -271,7 +301,7 @@ public static class SafetyEngine
         return profile switch
         {
             ScanProfile.GamingFast => (isGameOrActive ? CompressionAlgorithm.XPRESS4K : CompressionAlgorithm.XPRESS8K, 0.70),
-            ScanProfile.MaxSpace => (isGameOrActive ? CompressionAlgorithm.XPRESS16K : CompressionAlgorithm.LZX, 0.56),
+            ScanProfile.MaxSpace => (isGameOrActive ? CompressionAlgorithm.XPRESS16K : CompressionAlgorithm.LZX, 0.54),
             _ when isCold => (CompressionAlgorithm.XPRESS16K, 0.58),
             _ when isGameOrActive => (CompressionAlgorithm.XPRESS8K, 0.66),
             _ => (CompressionAlgorithm.XPRESS8K, 0.64)
@@ -289,17 +319,17 @@ public static class SafetyEngine
         if (webIntel != null)
         {
             if (webIntel.Classification == "unsafe_kernel_security")
-                return (SafetyLevel.UNSAFE, $"Online lookup flagged kernel/security software ({webIntel.Source}).");
+                return (SafetyLevel.UNSAFE, $"Flagged as kernel/security software ({webIntel.Source}).");
             if (webIntel.Classification == "unsafe_db_vm")
-                return (SafetyLevel.CAUTION, $"Online lookup flagged database/VM software ({webIntel.Source}).");
+                return (SafetyLevel.CAUTION, $"Flagged as database/VM software ({webIntel.Source}).");
         }
 
         if (lower.Contains(@"\program files", StringComparison.Ordinal))
-            return (SafetyLevel.CAUTION, "Program Files folder (requires Admin; safe for static binaries, active locks skipped).");
+            return (SafetyLevel.CAUTION, "Program Files folder (requires Admin; locked files skipped).");
 
         if (lower.Contains(@"\appdata\", StringComparison.Ordinal))
-            return (SafetyLevel.CAUTION, "AppData folder (active caches/DBs skipped automatically).");
+            return (SafetyLevel.CAUTION, "AppData folder (active caches and DBs skipped).");
 
-        return (SafetyLevel.SAFE, "Safe user/library folder; active & incompressible files skipped automatically.");
+        return (SafetyLevel.SAFE, "Standard folder; protected, active, and incompressible files skipped.");
     }
 }
