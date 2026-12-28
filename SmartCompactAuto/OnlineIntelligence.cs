@@ -30,6 +30,7 @@ public sealed class OnlineIntelligence
     private readonly string _cacheDir;
     private readonly string _dbCachePath;
     private readonly string _webCachePath;
+    private readonly string _dbUrl;
     private readonly object _lock = new();
 
     private Dictionary<string, List<JsonElement>> _folderIndex = new();
@@ -39,12 +40,13 @@ public sealed class OnlineIntelligence
     public int EntryCount { get; private set; }
     public string SourceLabel { get; private set; } = "Local heuristics";
 
-    public OnlineIntelligence(string? customCacheDir = null)
+    public OnlineIntelligence(string? customCacheDir = null, string? dbUrlOverride = null)
     {
         _cacheDir = customCacheDir ?? Path.Combine(GetAppDataDir(), "cache");
         Directory.CreateDirectory(_cacheDir);
         _dbCachePath = Path.Combine(_cacheDir, "compactgui_database.json");
         _webCachePath = Path.Combine(_cacheDir, "web_intel_cache.json");
+        _dbUrl = string.IsNullOrWhiteSpace(dbUrlOverride) ? CompactGuiDbUrl : dbUrlOverride;
 
         LoadWebCache();
         LoadCachedDb();
@@ -211,7 +213,7 @@ public sealed class OnlineIntelligence
 
         try
         {
-            using var resp = await Http.GetAsync(CompactGuiDbUrl, ct).ConfigureAwait(false);
+            using var resp = await Http.GetAsync(_dbUrl, ct).ConfigureAwait(false);
             if (resp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
             {
                 return FallbackOnSyncError("Database endpoint moved or is unavailable (HTTP " + (int)resp.StatusCode + ")");
