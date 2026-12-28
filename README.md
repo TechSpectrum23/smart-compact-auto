@@ -1,5 +1,10 @@
 # Smart Compact Auto
 
+[![Latest Release](https://img.shields.io/github/v/release/TechSpectrum23/smart-compact-auto?include_prereleases)](https://github.com/TechSpectrum23/smart-compact-auto/releases)
+[![Total Downloads](https://img.shields.io/github/downloads/TechSpectrum23/smart-compact-auto/total)](https://github.com/TechSpectrum23/smart-compact-auto/releases)
+[![MIT License](https://img.shields.io/github/license/TechSpectrum23/smart-compact-auto)](LICENSE)
+[![Beta Release Build](https://img.shields.io/github/actions/workflow/status/TechSpectrum23/smart-compact-auto/release.yml?label=Beta%20Release%20Build)](https://github.com/TechSpectrum23/smart-compact-auto/actions/workflows/release.yml)
+
 Native Windows NTFS WOF compression utility that scans your drives, skips protected and incompressible files, and shrinks safe folders using `compact.exe` (`XPRESS4K`, `XPRESS8K`, `XPRESS16K`, `LZX`).
 
 ![Smart Compact Auto demo](docs/demo.gif)
@@ -55,6 +60,6 @@ dotnet publish SmartCompactAuto\SmartCompactAuto.csproj -c Release -o dist
 ## Links
 
 - YouTube: [@TechSpectrum23](https://www.youtube.com/@TechSpectrum23)
-- Instagram: [@techspectrum23_yt](https://instagram.com/@techspectrum23_yt)
+- Instagram: [@techspectrum23_yt](https://www.instagram.com/techspectrum23_yt)
 - License: [MIT](LICENSE) — Copyright (c) 2026 TechSpectrum23
 - Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
