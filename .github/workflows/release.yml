@@ -28,31 +28,49 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Restore dependencies
-        run: dotnet restore SmartCompactAuto.Tests/SmartCompactAuto.Tests.csproj
+        run: |
+          dotnet restore SmartCompactAuto.Tests/SmartCompactAuto.Tests.csproj
+          dotnet restore SmartCompactAuto.Installer/SmartCompactAuto.Installer.csproj
 
-      - name: Run unit tests
+      - name: Run unit tests (including offline fallback)
         run: dotnet run --project SmartCompactAuto.Tests/SmartCompactAuto.Tests.csproj -c Release --no-restore
 
-      - name: Publish Release binary
+      - name: Publish portable Release binary
         run: dotnet publish SmartCompactAuto/SmartCompactAuto.csproj -c Release -o dist --no-restore
 
-      - name: Package beta archive and SHA256
+      - name: Package portable zip and SHA256
         shell: pwsh
         run: |
+          $ProgressPreference = 'SilentlyContinue'
           $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
           $zipName = "SmartCompactAuto-$tag-win-x64.zip"
           Compress-Archive -Path "dist\*" -DestinationPath $zipName -Force
           $hash = (Get-FileHash -Path $zipName -Algorithm SHA256).Hash
           "$hash  $zipName" | Out-File -FilePath "$zipName.sha256" -Encoding ascii
+          Copy-Item -Force $zipName "SmartCompactAuto.Installer\payload.zip"
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
           "ZIP_NAME=$zipName" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Upload workflow artifact
+      - name: Build native Windows installer EXE and SHA256
+        shell: pwsh
+        run: |
+          $instName = "SmartCompactAuto-${{ env.TAG }}-win-x64-installer.exe"
+          dotnet publish SmartCompactAuto.Installer/SmartCompactAuto.Installer.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o installer_out
+          $builtExe = Get-ChildItem "installer_out\*-installer.exe" | Select-Object -First 1
+          Copy-Item -Force $builtExe.FullName $instName
+          $hash = (Get-FileHash -Path $instName -Algorithm SHA256).Hash
+          "$hash  $instName" | Out-File -FilePath "$instName.sha256" -Encoding ascii
+          "INST_NAME=$instName" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.ZIP_NAME }}
+          name: SmartCompactAuto-${{ env.TAG }}-win-x64
           path: |
             ${{ env.ZIP_NAME }}
             ${{ env.ZIP_NAME }}.sha256
+            ${{ env.INST_NAME }}
+            ${{ env.INST_NAME }}.sha256
 
       - name: Attach assets to draft beta release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -60,7 +78,9 @@ jobs:
         with:
           draft: true
           prerelease: true
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             ${{ env.ZIP_NAME }}
             ${{ env.ZIP_NAME }}.sha256
+            ${{ env.INST_NAME }}
+            ${{ env.INST_NAME }}.sha256
