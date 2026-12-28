@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -78,11 +79,47 @@ public partial class MainWindow : Window
         }
     }
 
+    private static readonly Duration ProgressAnimDuration = new(TimeSpan.FromMilliseconds(220));
+    private static readonly QuadraticEase ProgressEase = new() { EasingMode = EasingMode.EaseOut };
+
     private static SolidColorBrush MakeFrozen(byte r, byte g, byte b)
     {
         var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
         brush.Freeze();
         return brush;
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Trigger already handles smooth entrance fade + subtle slide
+    }
+
+    private void AnimateProgress(ProgressBar bar, double targetValue)
+    {
+        double clamped = Math.Clamp(targetValue, bar.Minimum, bar.Maximum);
+        var anim = new DoubleAnimation(clamped, ProgressAnimDuration) { EasingFunction = ProgressEase };
+        bar.BeginAnimation(ProgressBar.ValueProperty, anim);
+    }
+
+    private void SetActivityPulse(bool active)
+    {
+        if (active)
+        {
+            var pulse = new DoubleAnimation(1.0, 0.28, new Duration(TimeSpan.FromMilliseconds(650)))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            ActivityDot.Fill = BrushCyan;
+            ActivityDot.BeginAnimation(OpacityProperty, pulse);
+        }
+        else
+        {
+            ActivityDot.BeginAnimation(OpacityProperty, null);
+            ActivityDot.Fill = _isPaused ? BrushOrange : BrushCyan;
+            ActivityDot.Opacity = _isPaused ? 0.9 : 0.35;
+        }
     }
 
     private void FlushUiState(object? sender, EventArgs e)
@@ -106,7 +143,8 @@ public partial class MainWindow : Window
         if (pr.HasValue)
         {
             _pendingProgress = null;
-            MainProgressBar.Value = pr.Value;
+            if (!MainProgressBar.IsIndeterminate)
+                AnimateProgress(MainProgressBar, pr.Value);
         }
 
         // Drain pending log lines into bounded ring buffer
@@ -165,7 +203,7 @@ public partial class MainWindow : Window
     {
         double cpu = _cpuMonitor.SampleCpuPercent();
         CpuLabel.Text = $"CPU {cpu:0}%";
-        CpuBar.Value = cpu;
+        AnimateProgress(CpuBar, cpu);
 
         var brush = cpu switch
         {
@@ -217,6 +255,7 @@ public partial class MainWindow : Window
             _pauseGate.Set();
             BtnPause.Content = "Pause";
         }
+        SetActivityPulse(busy && !_isPaused);
     }
 
     private ScanProfile CurrentProfile()
@@ -475,12 +514,14 @@ public partial class MainWindow : Window
             _pauseGate.Reset();
             BtnPause.Content = "Resume";
             _pendingStatus = "Paused.";
+            SetActivityPulse(false);
             QueueLog("Paused.");
         }
         else
         {
             _pauseGate.Set();
             BtnPause.Content = "Pause";
+            SetActivityPulse(true);
             QueueLog("Resumed.");
         }
     }
