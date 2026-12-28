@@ -2,7 +2,7 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/TechSpectrum23/smart-compact-auto?include_prereleases)](https://github.com/TechSpectrum23/smart-compact-auto/releases)
 [![Total Downloads](https://img.shields.io/github/downloads/TechSpectrum23/smart-compact-auto/total)](https://github.com/TechSpectrum23/smart-compact-auto/releases)
-[![MIT License](https://img.shields.io/github/license/TechSpectrum23/smart-compact-auto)](LICENSE)
+[![MIT License](https://img.shields.io/github/license/TechSpectrum23/smart-compact-auto?v=2)](LICENSE)
 [![Beta Release Build](https://img.shields.io/github/actions/workflow/status/TechSpectrum23/smart-compact-auto/release.yml?label=Beta%20Release%20Build)](https://github.com/TechSpectrum23/smart-compact-auto/actions/workflows/release.yml)
 
 Native Windows NTFS WOF compression utility that scans your drives, skips protected and incompressible files, and shrinks safe folders using `compact.exe` (`XPRESS4K`, `XPRESS8K`, `XPRESS16K`, `LZX`).
