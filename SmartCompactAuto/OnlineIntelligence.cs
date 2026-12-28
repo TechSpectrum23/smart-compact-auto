@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -15,6 +16,7 @@ public sealed class WebIntelEntry
 
 public sealed class OnlineIntelligence
 {
+    public const string CompactGuiRepoUrl = "https://github.com/IridiumIO/CompactGUI";
     private const string CompactGuiDbUrl =
         "https://raw.githubusercontent.com/IridiumIO/CompactGUI/database/database.json";
     private const string WikipediaSummaryUrl =
@@ -35,7 +37,7 @@ public sealed class OnlineIntelligence
     private Dictionary<string, WebIntelEntry> _webCache = new(StringComparer.OrdinalIgnoreCase);
 
     public int EntryCount { get; private set; }
-    public string SourceLabel { get; private set; } = "Not synced";
+    public string SourceLabel { get; private set; } = "Local heuristics";
 
     public OnlineIntelligence(string? customCacheDir = null)
     {
@@ -70,7 +72,7 @@ public sealed class OnlineIntelligence
             }
             catch
             {
-                // Try next
+                // Try next fallback location
             }
         }
         return AppContext.BaseDirectory;
@@ -78,8 +80,8 @@ public sealed class OnlineIntelligence
 
     private static HttpClient CreateHttpClient()
     {
-        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCompactAuto/2.0 (Windows NTFS WOF Manager)");
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCompactAuto/0.1.0-beta (+https://github.com/techguides082-bot/smart-compact-auto)");
         return c;
     }
 
@@ -123,7 +125,7 @@ public sealed class OnlineIntelligence
         }
         catch
         {
-            // Ignore cache write errors
+            // Cache write is best-effort
         }
     }
 
@@ -135,12 +137,14 @@ public sealed class OnlineIntelligence
             string json = File.ReadAllText(_dbCachePath);
             BuildIndex(json);
             SourceLabel = IsCacheFresh()
-                ? $"Online DB Cache ({EntryCount:N0} apps)"
-                : $"Stale DB Cache ({EntryCount:N0} apps)";
+                ? $"DB cached ({EntryCount:N0})"
+                : $"DB stale ({EntryCount:N0})";
             return EntryCount > 0;
         }
         catch
         {
+            EntryCount = 0;
+            SourceLabel = "Offline (heuristics)";
             return false;
         }
     }
@@ -149,7 +153,7 @@ public sealed class OnlineIntelligence
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
-            throw new InvalidDataException("Expected JSON array.");
+            throw new InvalidDataException("Database payload is not a JSON array.");
 
         var fIdx = new Dictionary<string, List<JsonElement>>();
         var gIdx = new Dictionary<string, JsonElement>();
@@ -203,32 +207,70 @@ public sealed class OnlineIntelligence
     public async Task<(bool Ok, string Message)> SyncDatabaseAsync(bool force = false, CancellationToken ct = default)
     {
         if (!force && IsCacheFresh() && EntryCount > 0)
-            return (true, $"Using fresh online DB cache ({EntryCount:N0} entries).");
+            return (true, $"Using cached CompactGUI database ({EntryCount:N0} entries).");
 
         try
         {
-            string text = await Http.GetStringAsync(CompactGuiDbUrl, ct).ConfigureAwait(false);
+            using var resp = await Http.GetAsync(CompactGuiDbUrl, ct).ConfigureAwait(false);
+            if (resp.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+            {
+                return FallbackOnSyncError("Database endpoint moved or is unavailable (HTTP " + (int)resp.StatusCode + ")");
+            }
+            if (!resp.IsSuccessStatusCode)
+            {
+                return FallbackOnSyncError("HTTP " + (int)resp.StatusCode + " " + resp.ReasonPhrase);
+            }
+
+            string text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(text) || text.Length < 100)
+                return FallbackOnSyncError("Empty or truncated database response");
+
+            // Validate before swapping live index or overwriting local cache
             BuildIndex(text);
-            if (EntryCount < 100)
-                return (false, "Downloaded database had unexpected format.");
+            if (EntryCount < 50)
+                return FallbackOnSyncError("Unexpected database schema");
 
-            string tmp = _dbCachePath + ".tmp";
-            await File.WriteAllTextAsync(tmp, text, ct).ConfigureAwait(false);
-            File.Move(tmp, _dbCachePath, overwrite: true);
+            try
+            {
+                string tmp = _dbCachePath + ".tmp";
+                await File.WriteAllTextAsync(tmp, text, ct).ConfigureAwait(false);
+                File.Move(tmp, _dbCachePath, overwrite: true);
+            }
+            catch
+            {
+                // Still usable in memory for this session
+            }
 
-            SourceLabel = $"Online DB Synced ({EntryCount:N0} apps)";
-            return (true, $"Synced {EntryCount:N0} community compression profiles.");
+            SourceLabel = $"DB synced ({EntryCount:N0})";
+            return (true, $"Synced {EntryCount:N0} community profiles from CompactGUI.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return FallbackOnSyncError("Request timed out");
+        }
+        catch (HttpRequestException ex)
+        {
+            return FallbackOnSyncError(ex.Message);
+        }
+        catch (JsonException)
+        {
+            return FallbackOnSyncError("Invalid JSON received from database host");
         }
         catch (Exception ex)
         {
-            if (EntryCount > 0)
-            {
-                SourceLabel = $"Offline Fallback ({EntryCount:N0} apps)";
-                return (false, $"Online sync failed ({ex.Message}); using cached DB ({EntryCount:N0} apps).");
-            }
-            SourceLabel = "Offline (Heuristics Only)";
-            return (false, $"Online sync failed ({ex.Message}); using local safety heuristics.");
+            return FallbackOnSyncError(ex.Message);
         }
+    }
+
+    private (bool Ok, string Message) FallbackOnSyncError(string reason)
+    {
+        if (EntryCount > 0)
+        {
+            SourceLabel = $"DB offline ({EntryCount:N0})";
+            return (false, $"DB sync skipped ({reason}). Using cached database ({EntryCount:N0} entries).");
+        }
+        SourceLabel = "Offline (heuristics)";
+        return (false, $"DB sync skipped ({reason}). Continuing with local entropy heuristics.");
     }
 
     public OnlineMatch? LookupFolder(string folderName)
@@ -297,7 +339,7 @@ public sealed class OnlineIntelligence
         {
             Name = gameName,
             FolderName = fName,
-            Source = "CompactGUI Online DB",
+            Source = "CompactGUI DB",
             Confidence = conf,
             Estimates = estimates,
             PoorlyCompressedExtensions = poorExts.ToList(),
@@ -336,9 +378,8 @@ public sealed class OnlineIntelligence
         string source = "";
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(4));
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(3.5));
 
-        // 1) DuckDuckGo Instant Answer
         try
         {
             string url = string.Format(DdgInstantUrl, Uri.EscapeDataString($"{clean} software"));
@@ -350,16 +391,15 @@ public sealed class OnlineIntelligence
                 if (!string.IsNullOrEmpty(txt))
                 {
                     summary = txt[..Math.Min(400, txt.Length)];
-                    source = "DuckDuckGo Web Lookup";
+                    source = "Web Lookup";
                 }
             }
         }
         catch
         {
-            // Fallback below
+            // Ignore transient lookup errors
         }
 
-        // 2) Wikipedia REST API fallback
         if (string.IsNullOrEmpty(summary))
         {
             try
@@ -373,7 +413,7 @@ public sealed class OnlineIntelligence
                     if (!string.IsNullOrEmpty(txt))
                     {
                         summary = txt[..Math.Min(400, txt.Length)];
-                        source = "Wikipedia Web Lookup";
+                        source = "Web Lookup";
                     }
                 }
             }
