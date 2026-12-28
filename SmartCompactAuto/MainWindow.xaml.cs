@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -11,28 +14,60 @@ namespace SmartCompactAuto;
 
 public partial class MainWindow : Window
 {
+    private const int MaxLogLines = 300;
+
+    // Frozen reusable brushes (avoids allocating new brushes on every timer tick)
+    private static readonly SolidColorBrush BrushCyan = MakeFrozen(0x00, 0xD4, 0xFF);
+    private static readonly SolidColorBrush BrushOrange = MakeFrozen(0xFF, 0x6B, 0x35);
+    private static readonly SolidColorBrush BrushRed = MakeFrozen(0xF8, 0x71, 0x71);
+    private static readonly SolidColorBrush BrushAdminOkBg = MakeFrozen(0x0C, 0x2E, 0x2B);
+    private static readonly SolidColorBrush BrushAdminOkFg = MakeFrozen(0x2D, 0xD4, 0xBF);
+
     private readonly OnlineIntelligence _intel = new();
     private readonly ObservableCollection<ScanTarget> _targets = new();
+    private readonly ICollectionView _targetsView;
     private readonly Win32Native.CpuMonitor _cpuMonitor = new();
+    private readonly DispatcherTimer _uiTimer;
     private readonly DispatcherTimer _cpuTimer;
+
+    // Lock-free UI update buffers polled by _uiTimer at Background priority
+    private readonly ConcurrentQueue<string> _logQueue = new();
+    private readonly ConcurrentQueue<ScanTarget> _incomingTargets = new();
+    private readonly Queue<string> _logLines = new();
+    private string? _pendingStatus;
+    private string? _pendingMetrics;
+    private double? _pendingProgress;
 
     private CancellationTokenSource? _cts;
     private readonly ManualResetEventSlim _pauseGate = new(true);
     private bool _isBusy;
     private bool _isPaused;
     private long _sessionSavedBytes;
-    private long _lastProgressUiTick;
+    private bool _kpiDirty;
 
     public MainWindow()
     {
         InitializeComponent();
-        TargetsGrid.ItemsSource = _targets;
+        _targetsView = CollectionViewSource.GetDefaultView(_targets);
+        _targetsView.Filter = FilterPredicate;
+        TargetsGrid.ItemsSource = _targetsView;
 
         ConfigureAdminButton();
         RefreshDbBadge();
         LogDriveSummary();
 
-        _cpuTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        // Background-priority UI flush timer prevents dispatcher starvation during compression
+        _uiTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(150)
+        };
+        _uiTimer.Tick += FlushUiState;
+        _uiTimer.Start();
+
+        _cpuTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
         _cpuTimer.Tick += (_, _) => UpdateCpuGauge();
         _cpuTimer.Start();
         UpdateCpuGauge();
@@ -43,12 +78,85 @@ public partial class MainWindow : Window
         }
     }
 
+    private static SolidColorBrush MakeFrozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private void FlushUiState(object? sender, EventArgs e)
+    {
+        // Drain newly scanned targets in small batches
+        int added = 0;
+        while (added < 12 && _incomingTargets.TryDequeue(out var t))
+        {
+            _targets.Add(t);
+            added++;
+            _kpiDirty = true;
+        }
+
+        string? st = Interlocked.Exchange(ref _pendingStatus, null);
+        if (st != null) StatusText.Text = st;
+
+        string? mt = Interlocked.Exchange(ref _pendingMetrics, null);
+        if (mt != null) MetricsText.Text = mt;
+
+        double? pr = _pendingProgress;
+        if (pr.HasValue)
+        {
+            _pendingProgress = null;
+            MainProgressBar.Value = pr.Value;
+        }
+
+        // Drain pending log lines into bounded ring buffer
+        if (!_logQueue.IsEmpty)
+        {
+            bool changed = false;
+            while (_logQueue.TryDequeue(out string? line))
+            {
+                _logLines.Enqueue(line);
+                if (_logLines.Count > MaxLogLines)
+                    _logLines.Dequeue();
+                changed = true;
+            }
+            if (changed)
+            {
+                LogBox.Text = string.Join(Environment.NewLine, _logLines);
+                LogBox.ScrollToEnd();
+            }
+        }
+
+        if (_kpiDirty)
+        {
+            _kpiDirty = false;
+            UpdateKpis();
+        }
+    }
+
+    private bool FilterPredicate(object obj)
+    {
+        if (obj is not ScanTarget t) return false;
+        string q = FilterBox.Text.Trim();
+        if (string.IsNullOrEmpty(q)) return true;
+        return t.DisplayName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               t.Path.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               t.Category.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void FilterBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _targetsView.Refresh();
+    }
+
     private void ConfigureAdminButton()
     {
         if (Win32Native.IsAdministrator())
         {
-            AdminBtn.Content = "✓ Administrator";
-            AdminBtn.Background = new SolidColorBrush(Color.FromRgb(0x14, 0x53, 0x2D));
+            AdminBtn.Content = "Administrator";
+            AdminBtn.Background = BrushAdminOkBg;
+            AdminBtn.BorderBrush = BrushAdminOkFg;
+            AdminBtn.Foreground = BrushAdminOkFg;
             AdminBtn.IsEnabled = false;
         }
     }
@@ -56,23 +164,22 @@ public partial class MainWindow : Window
     private void UpdateCpuGauge()
     {
         double cpu = _cpuMonitor.SampleCpuPercent();
-        CpuLabel.Text = $"CPU: {cpu:0}%";
+        CpuLabel.Text = $"CPU {cpu:0}%";
         CpuBar.Value = cpu;
 
-        Color col = cpu switch
+        var brush = cpu switch
         {
-            >= 85.0 => Color.FromRgb(0xF8, 0x71, 0x71),
-            >= 55.0 => Color.FromRgb(0xFB, 0xBF, 0x24),
-            _ => Color.FromRgb(0x4A, 0xDE, 0x80)
+            >= 85.0 => BrushRed,
+            >= 55.0 => BrushOrange,
+            _ => BrushCyan
         };
-        var brush = new SolidColorBrush(col);
         CpuLabel.Foreground = brush;
         CpuBar.Foreground = brush;
     }
 
     private void RefreshDbBadge()
     {
-        DbBadgeText.Text = $"🌐 {_intel.SourceLabel}";
+        DbBadgeText.Text = $"DB: {_intel.SourceLabel}";
     }
 
     private void LogDriveSummary()
@@ -80,22 +187,15 @@ public partial class MainWindow : Window
         var drives = Win32Native.ListNtfsDrives();
         if (drives.Count == 0)
         {
-            AppendLog("Warning: No fixed NTFS drives detected.");
+            QueueLog("No fixed NTFS drives detected.");
             return;
         }
         string desc = string.Join(", ", drives.Select(d =>
             $"{d.Root} ({d.Label}, {Win32Native.FormatBytes(d.FreeBytes)} free / {Win32Native.FormatBytes(d.TotalBytes)})"));
-        AppendLog($"Detected NTFS drives: {desc}");
+        QueueLog($"NTFS drives: {desc}");
     }
 
-    private void AppendLog(string message)
-    {
-        Dispatcher.BeginInvoke(() =>
-        {
-            LogBox.AppendText(message + Environment.NewLine);
-            LogBox.ScrollToEnd();
-        });
-    }
+    private void QueueLog(string message) => _logQueue.Enqueue(message);
 
     private void SetBusy(bool busy, bool allowPause = false)
     {
@@ -105,6 +205,8 @@ public partial class MainWindow : Window
         BtnSyncDb.IsEnabled = !busy;
         BtnCompress.IsEnabled = !busy;
         BtnDecompress.IsEnabled = !busy;
+        BtnSelectSafe.IsEnabled = !busy;
+        BtnClearSelection.IsEnabled = !busy;
         ProfileCombo.IsEnabled = !busy;
         BtnStop.IsEnabled = busy;
         BtnPause.IsEnabled = busy && allowPause;
@@ -113,7 +215,7 @@ public partial class MainWindow : Window
         {
             _isPaused = false;
             _pauseGate.Set();
-            BtnPause.Content = "⏸ Pause";
+            BtnPause.Content = "Pause";
         }
     }
 
@@ -130,11 +232,20 @@ public partial class MainWindow : Window
     private void UpdateKpis()
     {
         int total = _targets.Count;
-        int selected = _targets.Count(t => t.Enabled);
-        long onDisk = _targets.Where(t => !t.IsUnsafe).Sum(t => t.OnDiskBytes);
-        long recoverable = _targets.Where(t => t.Enabled).Sum(t => t.EstimatedSavingsBytes);
+        int selected = 0;
+        long onDisk = 0;
+        long recoverable = 0;
+        foreach (var t in _targets)
+        {
+            if (!t.IsUnsafe) onDisk += t.OnDiskBytes;
+            if (t.Enabled)
+            {
+                selected++;
+                recoverable += t.EstimatedSavingsBytes;
+            }
+        }
 
-        KpiTargets.Text = $"{total} ({selected} selected)";
+        KpiTargets.Text = selected > 0 ? $"{total} ({selected} sel)" : total.ToString();
         KpiOnDisk.Text = Win32Native.FormatBytes(onDisk);
         KpiRecoverable.Text = Win32Native.FormatBytes(recoverable);
         KpiSaved.Text = Win32Native.FormatBytes(_sessionSavedBytes);
@@ -144,37 +255,30 @@ public partial class MainWindow : Window
     private void AdminBtn_Click(object sender, RoutedEventArgs e)
     {
         if (Win32Native.RelaunchAsAdmin())
-        {
             Close();
-        }
-        else
-        {
-            MessageBox.Show(
-                "Elevation was cancelled. User folders and secondary drives still work without Administrator.",
-                "Elevation Cancelled",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
     }
 
-    private async void BtnSyncDb_Click(object sender, RoutedEventArgs e)
+    private void AboutBtn_Click(object sender, RoutedEventArgs e)
     {
-        await SyncDbAsync(force: true);
+        var about = new AboutWindow { Owner = this };
+        about.ShowDialog();
     }
+
+    private async void BtnSyncDb_Click(object sender, RoutedEventArgs e) => await SyncDbAsync(force: true);
 
     private async Task SyncDbAsync(bool force)
     {
         if (_isBusy) return;
         SetBusy(true);
-        StatusText.Text = "Syncing online CompactGUI database from GitHub...";
+        _pendingStatus = "Syncing CompactGUI community database...";
         MainProgressBar.IsIndeterminate = true;
 
         var (ok, msg) = await _intel.SyncDatabaseAsync(force);
         MainProgressBar.IsIndeterminate = false;
-        MainProgressBar.Value = ok ? 100 : 0;
+        _pendingProgress = ok ? 100 : 0;
         RefreshDbBadge();
-        AppendLog(msg);
-        StatusText.Text = ok ? "Online database ready." : msg;
+        QueueLog(msg);
+        _pendingStatus = ok ? "Database ready." : "Running offline / cached mode.";
         SetBusy(false);
     }
 
@@ -182,11 +286,9 @@ public partial class MainWindow : Window
 
     private async void BtnScanFolder_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFolderDialog { Title = "Select Folder to Analyze & Compress" };
+        var dlg = new OpenFolderDialog { Title = "Select folder to scan" };
         if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(dlg.FolderName))
-        {
             await RunScanAsync(new List<string> { dlg.FolderName });
-        }
     }
 
     private async Task RunScanAsync(List<string>? customPaths)
@@ -202,54 +304,42 @@ public partial class MainWindow : Window
 
         SetBusy(true);
         _targets.Clear();
+        while (_incomingTargets.TryDequeue(out _)) { }
         UpdateKpis();
 
         if (!_intel.IsCacheFresh())
         {
-            StatusText.Text = "Refreshing online safety & compression DB...";
+            _pendingStatus = "Checking community database...";
             var (_, msg) = await _intel.SyncDatabaseAsync(force: false, token);
             RefreshDbBadge();
-            AppendLog(msg);
+            QueueLog(msg);
         }
 
-        AppendLog($"Starting {(customPaths == null ? "whole-PC" : "custom folder")} scan [Profile: {profile}]...");
-        MetricsText.Text = "Speed: Scanning...  •  Elapsed: 0s  •  ETA: --";
+        QueueLog($"Scanning {(customPaths == null ? "all NTFS drives" : customPaths[0])} ({profile})...");
 
-        var found = await Scanner.ScanPcAsync(
+        var found = await Task.Run(() => Scanner.ScanPcAsync(
             _intel,
             profile,
             customPaths,
             useWeb,
             progressCb: (idx, total, path) =>
             {
-                long now = Environment.TickCount64;
-                if (now - _lastProgressUiTick < 110 && idx < total) return;
-                _lastProgressUiTick = now;
-                Dispatcher.BeginInvoke(() =>
-                {
-                    MainProgressBar.Value = total > 0 ? (idx * 100.0 / total) : 0;
-                    StatusText.Text = $"Scanning ({idx}/{total}): {path}";
-                    MetricsText.Text = $"Scanned {idx}/{total} folders  •  Elapsed: {Win32Native.FormatDuration(sw.Elapsed.TotalSeconds)}";
-                });
+                _pendingProgress = total > 0 ? (idx * 100.0 / total) : 0;
+                _pendingStatus = $"Scanning ({idx}/{total}): {path}";
+                _pendingMetrics = $"{idx}/{total} folders  ·  Elapsed: {Win32Native.FormatDuration(sw.Elapsed.TotalSeconds)}";
             },
-            targetCb: target =>
-            {
-                Dispatcher.BeginInvoke(() =>
-                {
-                    _targets.Add(target);
-                    UpdateKpis();
-                });
-            },
-            ct: token);
+            targetCb: target => _incomingTargets.Enqueue(target),
+            ct: token), token);
 
+        while (_incomingTargets.TryDequeue(out _)) { }
         _targets.Clear();
         foreach (var t in found) _targets.Add(t);
-        UpdateKpis();
+        _kpiDirty = true;
 
-        MainProgressBar.Value = 100;
-        AppendLog($"Scan complete in {sw.Elapsed.TotalSeconds:0.1}s: found {found.Count} targets ({found.Count(t => t.Enabled)} auto-selected safe targets).");
-        StatusText.Text = "Scan finished. Review targets or click 'Compress Selected'.";
-        MetricsText.Text = $"Done in {Win32Native.FormatDuration(sw.Elapsed.TotalSeconds)}";
+        _pendingProgress = 100;
+        QueueLog($"Scan finished in {sw.Elapsed.TotalSeconds:0.1}s: {found.Count} folders ({found.Count(t => t.Enabled)} pre-selected).");
+        _pendingStatus = "Scan complete.";
+        _pendingMetrics = $"Completed in {Win32Native.FormatDuration(sw.Elapsed.TotalSeconds)}";
         SetBusy(false);
     }
 
@@ -258,25 +348,23 @@ public partial class MainWindow : Window
         var selected = _targets.Where(t => t.Enabled && !t.IsUnsafe && t.CompressibleFiles.Count > 0).ToList();
         if (selected.Count == 0)
         {
-            MessageBox.Show("Scan your PC or select at least one safe folder with compressible files first.",
+            MessageBox.Show("Select at least one safe folder with eligible files first.",
                 "Nothing Selected", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         int cautionCount = selected.Count(t => t.Safety == SafetyLevel.CAUTION);
-        string cautionNote = cautionCount > 0
-            ? $"\n\nNote: {cautionCount} CAUTION target(s) selected (may require Admin or closing running apps)."
+        string note = cautionCount > 0
+            ? $"\n\n{cautionCount} CAUTION folder(s) selected — locked files or admin-protected paths will be skipped."
             : "";
 
-        var confirm = MessageBox.Show(
-            $"Compress {selected.Count} selected folder(s) using Windows NTFS WOF?\n" +
-            $"Estimated space to recover: {Win32Native.FormatBytes(selected.Sum(t => t.EstimatedSavingsBytes))}." +
-            cautionNote,
-            "Confirm Auto-Compression",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-
-        if (confirm != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(
+                $"Compress {selected.Count} folder(s) using Windows NTFS WOF?\n" +
+                $"Estimated savings: {Win32Native.FormatBytes(selected.Sum(t => t.EstimatedSavingsBytes))}.{note}",
+                "Confirm Compression",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
 
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
@@ -295,35 +383,28 @@ public partial class MainWindow : Window
             var target = selected[i];
             int idx = i + 1;
 
-            AppendLog($"[{idx}/{selected.Count}] Compressing '{target.DisplayName}' with {target.SelectedAlgo} ({target.CompressibleFiles.Count:N0} files)...");
+            QueueLog($"[{idx}/{selected.Count}] {target.DisplayName} — {target.SelectedAlgo} ({target.CompressibleFiles.Count:N0} files)");
 
-            var res = await Compressor.CompressTargetAsync(
+            var res = await Task.Run(() => Compressor.CompressTargetAsync(
                 target,
                 progressCb: info =>
                 {
-                    long now = Environment.TickCount64;
-                    if (now - _lastProgressUiTick < 130 && info.FilesProcessed < info.TotalFiles) return;
-                    _lastProgressUiTick = now;
-
                     long globalDone = completedTargetBytes + info.BytesProcessed;
                     double elapsed = Math.Max(0.2, overallSw.Elapsed.TotalSeconds);
                     double globalBps = globalDone / elapsed;
                     double globalEta = globalBps > 1024 ? Math.Max(0, (overallTotalBytes - globalDone) / globalBps) : -1;
                     double pct = overallTotalBytes > 0 ? Math.Clamp(globalDone * 100.0 / overallTotalBytes, 0, 100) : 0;
 
-                    Dispatcher.BeginInvoke(() =>
-                    {
-                        MainProgressBar.Value = pct;
-                        StatusText.Text = _isPaused
-                            ? $"Paused on {info.TargetName} ({info.FilesProcessed:N0}/{info.TotalFiles:N0} files)"
-                            : $"[{idx}/{selected.Count}] Compressing {info.TargetName}: {info.FilesProcessed:N0}/{info.TotalFiles:N0} files ({pct:0.0}%)";
-                        MetricsText.Text =
-                            $"Speed: {Win32Native.FormatBytes((long)info.BytesPerSecond)}/s ({info.FilesPerSecond:0} files/s)  •  " +
-                            $"Elapsed: {Win32Native.FormatDuration(elapsed)}  •  ETA: {Win32Native.FormatDuration(globalEta)}";
-                    });
+                    _pendingProgress = pct;
+                    _pendingStatus = _isPaused
+                        ? $"Paused — {info.TargetName} ({info.FilesProcessed:N0}/{info.TotalFiles:N0} files)"
+                        : $"[{idx}/{selected.Count}] {info.TargetName}: {info.FilesProcessed:N0}/{info.TotalFiles:N0} files ({pct:0.0}%)";
+                    _pendingMetrics =
+                        $"Speed: {Win32Native.FormatBytes((long)info.BytesPerSecond)}/s ({info.FilesPerSecond:0} files/s)  ·  " +
+                        $"Elapsed: {Win32Native.FormatDuration(elapsed)}  ·  ETA: {Win32Native.FormatDuration(globalEta)}";
                 },
                 pauseGate: _pauseGate,
-                ct: token);
+                ct: token), token);
 
             completedTargetBytes += Math.Max(1L, target.CompressibleOnDiskBytes);
             long saved = Math.Max(0, res.BytesSaved);
@@ -336,18 +417,18 @@ public partial class MainWindow : Window
             target.IsCompressedDone = true;
             target.Enabled = false;
             target.NotifyAllChanged();
-            UpdateKpis();
+            _kpiDirty = true;
 
-            AppendLog($"  ✓ {target.DisplayName}: saved {Win32Native.FormatBytes(saved)} ({res.FilesSucceeded:N0} ok, {res.FilesFailed:N0} skipped/locked) in {res.ElapsedSeconds:0.1}s");
+            QueueLog($"  Done: {Win32Native.FormatBytes(saved)} saved ({res.FilesSucceeded:N0} ok, {res.FilesFailed:N0} skipped) in {res.ElapsedSeconds:0.1}s");
             if (res.Errors.Count > 0)
-                AppendLog($"    Note: {res.Errors[0]}");
+                QueueLog($"  Note: {res.Errors[0]}");
         }
 
-        MainProgressBar.Value = token.IsCancellationRequested ? MainProgressBar.Value : 100;
-        StatusText.Text = token.IsCancellationRequested
-            ? $"Stopped. Space saved so far: {Win32Native.FormatBytes(_sessionSavedBytes)}"
-            : $"Done! Total space saved this session: {Win32Native.FormatBytes(_sessionSavedBytes)}";
-        MetricsText.Text = $"Elapsed: {Win32Native.FormatDuration(overallSw.Elapsed.TotalSeconds)}  •  ETA: 0s";
+        if (!token.IsCancellationRequested) _pendingProgress = 100;
+        _pendingStatus = token.IsCancellationRequested
+            ? $"Stopped. Saved so far: {Win32Native.FormatBytes(_sessionSavedBytes)}"
+            : $"Finished. Total saved: {Win32Native.FormatBytes(_sessionSavedBytes)}";
+        _pendingMetrics = $"Elapsed: {Win32Native.FormatDuration(overallSw.Elapsed.TotalSeconds)}  ·  ETA: 0s";
         SetBusy(false);
     }
 
@@ -356,12 +437,12 @@ public partial class MainWindow : Window
         var selected = _targets.Where(t => t.Enabled && !t.IsUnsafe).Select(t => (t.Path, t.DisplayName)).ToList();
         if (selected.Count == 0)
         {
-            var dlg = new OpenFolderDialog { Title = "Select Folder to Decompress / Restore" };
+            var dlg = new OpenFolderDialog { Title = "Select folder to decompress" };
             if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FolderName)) return;
             selected.Add((dlg.FolderName, Path.GetFileName(dlg.FolderName) ?? dlg.FolderName));
         }
 
-        if (MessageBox.Show($"Restore (uncompress) {selected.Count} folder(s) back to uncompressed NTFS?",
+        if (MessageBox.Show($"Decompress {selected.Count} folder(s) back to standard NTFS?",
                 "Confirm Decompression", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
 
@@ -374,14 +455,14 @@ public partial class MainWindow : Window
         {
             if (token.IsCancellationRequested) break;
             var (path, name) = selected[i];
-            StatusText.Text = $"Decompressing ({i + 1}/{selected.Count}): {name}...";
-            MainProgressBar.Value = (i + 1) * 100.0 / selected.Count;
+            _pendingStatus = $"Decompressing ({i + 1}/{selected.Count}): {name}...";
+            _pendingProgress = (i + 1) * 100.0 / selected.Count;
 
-            var res = await Compressor.DecompressDirectoryAsync(path, name, token);
-            AppendLog($"  ↩ Restored {name}: on-disk {Win32Native.FormatBytes(res.BytesBeforeOnDisk)} → {Win32Native.FormatBytes(res.BytesAfterOnDisk)}");
+            var res = await Task.Run(() => Compressor.DecompressDirectoryAsync(path, name, token), token);
+            QueueLog($"Restored {name}: {Win32Native.FormatBytes(res.BytesBeforeOnDisk)} -> {Win32Native.FormatBytes(res.BytesAfterOnDisk)}");
         }
 
-        StatusText.Text = "Decompression complete.";
+        _pendingStatus = "Decompression finished.";
         SetBusy(false);
     }
 
@@ -392,15 +473,15 @@ public partial class MainWindow : Window
         if (_isPaused)
         {
             _pauseGate.Reset();
-            BtnPause.Content = "▶ Resume";
-            StatusText.Text = "Paused. Click Resume to continue...";
-            AppendLog("Compression paused by user.");
+            BtnPause.Content = "Resume";
+            _pendingStatus = "Paused.";
+            QueueLog("Paused.");
         }
         else
         {
             _pauseGate.Set();
-            BtnPause.Content = "⏸ Pause";
-            AppendLog("Compression resumed.");
+            BtnPause.Content = "Pause";
+            QueueLog("Resumed.");
         }
     }
 
@@ -408,8 +489,21 @@ public partial class MainWindow : Window
     {
         _pauseGate.Set();
         _cts?.Cancel();
-        StatusText.Text = "Stopping safely after current batch...";
-        AppendLog("Cancellation requested...");
+        _pendingStatus = "Stopping after current batch...";
+        QueueLog("Stop requested.");
+    }
+
+    private void BtnSelectSafe_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var t in _targets)
+            t.Enabled = t.Safety == SafetyLevel.SAFE && t.CompressibleFiles.Count > 0 && t.EstimatedSavingsPct >= 4.0;
+        _kpiDirty = true;
+    }
+
+    private void BtnClearSelection_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var t in _targets) t.Enabled = false;
+        _kpiDirty = true;
     }
 
     private void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -423,17 +517,14 @@ public partial class MainWindow : Window
             t.RecommendedAlgo = algo;
             t.RecalculateEstimate(algo);
         }
-        UpdateKpis();
+        _kpiDirty = true;
     }
 
-    private void RowCheckbox_Changed(object sender, RoutedEventArgs e)
-    {
-        UpdateKpis();
-    }
+    private void RowCheckbox_Changed(object sender, RoutedEventArgs e) => _kpiDirty = true;
 
     private void RowAlgo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded) UpdateKpis();
+        if (IsLoaded) _kpiDirty = true;
     }
 
     private void InfoBtn_Click(object sender, RoutedEventArgs e)
@@ -441,22 +532,27 @@ public partial class MainWindow : Window
         if (sender is not Button { Tag: ScanTarget t }) return;
         string excl = t.ExcludedExtensions.Count > 0 ? string.Join(", ", t.ExcludedExtensions.Take(25)) : "None";
         string dbInfo = t.OnlineMatch != null
-            ? $"Matched: {t.OnlineMatch.Name} (Confidence: {t.OnlineMatch.Confidence})"
-            : "No exact CompactGUI match (used safety rules + entropy)";
+            ? $"{t.OnlineMatch.Name} (Confidence {t.OnlineMatch.Confidence})"
+            : "None (local analysis)";
+        string entropyLine = t.SampledEntropy > 0
+            ? $"{t.SampledEntropy:0.00} bits/byte"
+            : "Not sampled";
 
         string msg =
             $"Path: {t.Path}\n" +
             $"Category: {t.Category}\n" +
-            $"Safety: {t.Safety} — {t.SafetyReason}\n" +
+            $"Status: {t.Safety} — {t.SafetyReason}\n" +
             $"Source: {t.DecisionSource}\n" +
-            $"Online Match: {dbInfo}\n\n" +
+            $"CompactGUI Match: {dbInfo}\n" +
+            $"Estimate Confidence: {t.EstimateConfidence}\n" +
+            $"Sampled Entropy: {entropyLine}\n\n" +
             $"Logical Size: {Win32Native.FormatBytes(t.LogicalBytes)}\n" +
-            $"Current On-Disk: {Win32Native.FormatBytes(t.OnDiskBytes)}\n" +
-            $"Est. After ({t.SelectedAlgo}): {Win32Native.FormatBytes(t.EstimatedAfterBytes)}\n" +
-            $"Compressible Files: {t.CompressibleFiles.Count:N0}\n" +
-            $"Skipped / Excluded Files: {t.SkippedCount:N0}\n" +
+            $"On-Disk Size: {Win32Native.FormatBytes(t.OnDiskBytes)}\n" +
+            $"Estimated After ({t.SelectedAlgo}): {Win32Native.FormatBytes(t.EstimatedAfterBytes)}\n" +
+            $"Eligible Files: {t.CompressibleFiles.Count:N0}\n" +
+            $"Skipped Files: {t.SkippedCount:N0}\n" +
             $"Excluded Extensions: {excl}";
 
-        MessageBox.Show(msg, $"Target Details — {t.DisplayName}", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(msg, $"Details — {t.DisplayName}", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 }
