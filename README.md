@@ -2,9 +2,7 @@
 
 Native Windows NTFS WOF compression utility that scans your drives, skips protected and incompressible files, and shrinks safe folders using `compact.exe` (`XPRESS4K`, `XPRESS8K`, `XPRESS16K`, `LZX`).
 
-![Smart Compact Auto live demo](docs/demo.jpg)
-
-*(Animated GIF can be dropped in later as `docs/demo.gif` to replace this preview.)*
+![Smart Compact Auto demo](docs/demo.gif)
 
 ## How to Download & Test
 
