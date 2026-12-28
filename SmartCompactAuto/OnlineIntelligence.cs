@@ -81,7 +81,7 @@ public sealed class OnlineIntelligence
     private static HttpClient CreateHttpClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCompactAuto/0.1.0-beta (+https://github.com/techguides082-bot/smart-compact-auto)");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("SmartCompactAuto/0.1.0-beta (+https://github.com/TechSpectrum23/smart-compact-auto)");
         return c;
     }
 
