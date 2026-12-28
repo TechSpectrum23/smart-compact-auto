@@ -1,0 +1,49 @@
+# Build outputs
+bin/
+obj/
+dist/
+publish/
+out/
+artifacts/
+
+# Compiled binaries & archives
+*.exe
+*.dll
+*.pdb
+*.zip
+*.7z
+*.rar
+*.nupkg
+*.snupkg
+
+# Runtime data & caches
+.smartcompact_data/
+cache/
+history.json
+web_intel_cache.json
+compactgui_database.json
+_test_tmp_*/
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.pfx
+*.snk
+*.key
+
+# IDE & editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.swp
+*~
+
+# OS artifacts
+Thumbs.db
+desktop.ini
+.DS_Store
