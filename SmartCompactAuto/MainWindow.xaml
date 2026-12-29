@@ -89,7 +89,9 @@
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                     <Button x:Name="BtnScanPc" Style="{StaticResource CyanButton}" Content="Scan PC" Margin="0,0,6,0" Click="BtnScanPc_Click"/>
                     <Button x:Name="BtnScanFolder" Style="{StaticResource FlatButton}" Content="Add Folder" Margin="0,0,6,0" Click="BtnScanFolder_Click"/>
-                    <Button x:Name="BtnSyncDb" Style="{StaticResource FlatButton}" Content="Refresh DB" Margin="0,0,10,0" Click="BtnSyncDb_Click"/>
+                    <Button x:Name="BtnSyncDb" Style="{StaticResource FlatButton}" Content="Refresh DB" Margin="0,0,10,0"
+                            ToolTip="Optionally downloads the IridiumIO/CompactGUI community database (GPL-3.0, external) at runtime for benchmarks; falls back to local entropy heuristics when offline."
+                            Click="BtnSyncDb_Click"/>
                     <Button x:Name="BtnCompress" Style="{StaticResource FlatButton}" Background="#133329" BorderBrush="#22C55E" Foreground="#86EFAC" Content="Compress" Margin="0,0,6,0" Click="BtnCompress_Click"/>
                     <Button x:Name="BtnDecompress" Style="{StaticResource FlatButton}" Content="Decompress" Margin="0,0,6,0" Click="BtnDecompress_Click"/>
                     <Button x:Name="BtnPause" Style="{StaticResource OrangeButton}" Content="Pause" Margin="0,0,6,0" IsEnabled="False" Click="BtnPause_Click"/>
