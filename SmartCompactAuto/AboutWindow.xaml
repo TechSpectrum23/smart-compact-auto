@@ -55,7 +55,7 @@
                         <Run Text="Credits: " Foreground="#F1F5F9" FontWeight="SemiBold"/>
                         <Run Text="Compression benchmarks and extension rules are sourced at runtime from the "/>
                         <Hyperlink NavigateUri="https://github.com/IridiumIO/CompactGUI" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#00D4FF">IridiumIO/CompactGUI</Hyperlink>
-                        <Run Text=" community database (not bundled in this app)."/>
+                        <Run Text=" community database (not bundled in this app). Smart Compact Auto is an independent project and is not affiliated with or endorsed by IridiumIO/CompactGUI; the upstream database is GPL-3.0 and separate from this MIT-licensed app."/>
                     </TextBlock>
                 </Border>
 
@@ -64,7 +64,7 @@
                     <Run Text="YouTube: "/>
                     <Hyperlink NavigateUri="https://www.youtube.com/@TechSpectrum23" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#00D4FF">@TechSpectrum23</Hyperlink>
                     <Run Text="   ·   Instagram: "/>
-                    <Hyperlink NavigateUri="https://instagram.com/@techspectrum23_yt" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FF6B35">@techspectrum23_yt</Hyperlink>
+                    <Hyperlink NavigateUri="https://www.instagram.com/techspectrum23_yt" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#FF6B35">@techspectrum23_yt</Hyperlink>
                 </TextBlock>
             </StackPanel>
 
