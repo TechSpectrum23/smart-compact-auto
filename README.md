@@ -13,10 +13,10 @@ Native Windows NTFS WOF compression utility that scans your drives, skips protec
 
 **Requirement:** [.NET 10.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (Windows) — or install via `winget install -e --id Microsoft.DotNet.DesktopRuntime.10`.
 
-1. Open the **Releases** page and grab `SmartCompactAuto-v0.1.0-beta-win-x64.zip`.
-2. Extract it anywhere.
-3. Run `SmartCompactAuto.exe`.
-4. Click **Run as Admin** inside the app if you want to compress folders inside `C:\Program Files`.
+1. Open the **Releases** page and download either:
+   - `SmartCompactAuto-v0.1.0-beta-win-x64-installer.exe` *(recommended — installs per-user with Start Menu/Desktop shortcuts and uninstall entry)*
+   - `SmartCompactAuto-v0.1.0-beta-win-x64.zip` *(portable — extract anywhere and run `SmartCompactAuto.exe`)*
+2. Click **Run as Admin** inside the app if you want to compress folders inside `C:\Program Files`.
 
 ### SmartScreen Warning
 
@@ -47,6 +47,8 @@ Everything compressed can be restored with **Decompress** (`compact.exe /U`).
 ## Credits
 
 Compression benchmarks and extension rules are sourced at runtime from the [IridiumIO/CompactGUI](https://github.com/IridiumIO/CompactGUI) community database (not bundled in this repository). If you're offline or the endpoint changes, the app falls back to local entropy heuristics.
+
+Smart Compact Auto is an independent project and is not affiliated with or endorsed by IridiumIO/CompactGUI. The upstream CompactGUI database is GPL-3.0, fetched at runtime only, and separate from this MIT-licensed app.
 
 ## Build From Source
 
